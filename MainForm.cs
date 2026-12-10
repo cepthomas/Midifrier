@@ -24,10 +24,10 @@ namespace Midifrier
     {
         #region Types
         /// <summary>State machine state.</summary>
-        public enum RunState { Stopped, Playing, Paused, Complete, Error }
+        public enum SmState { Stopped, Playing, Paused, Complete, Error }
 
         /// <summary>State machine input.</summary>
-        public enum Event { Stop, Play, Rewind, Complete }
+        public enum SmEvent { Stop, Play, Rewind, Complete, Error }
         #endregion
 
         #region Fields
@@ -56,7 +56,7 @@ namespace Midifrier
         readonly MidiManager MM;
 
         /// <summary>Current state.</summary>
-        RunState _state = RunState.Stopped;
+        SmState _state = SmState.Stopped;
         #endregion
 
         #region Lifecycle
@@ -104,13 +104,12 @@ namespace Midifrier
             btnAutoplay.Checked = _settings.Autoplay;
             btnLoop.Checked = _settings.Loop;
             timeBar.DrawColor = _settings.DrawColor;
-            //timeBar.SelectedColor
             timeBar.Snap = SnapType.Beat; //FourBar
             timeBar.GridLines = 4 * MusicTime.SubbeatsPerBar;
 
             // FilTree settings.
             ftree.RootDirs = _settings.RootDirs;
-            var s = MidiDataFile.MIDI_FILE_TYPES + MidiDataFile.STYLE_FILE_TYPES;
+            var s = MIDI_FILE_TYPES + STYLE_FILE_TYPES;
             ftree.FilterExts = s.SplitByTokens("|;*");
             ftree.SplitterPosition = _settings.SplitterPosition;
             //ftree.SingleClickSelect = _settings.SingleClickSelect;
@@ -138,7 +137,7 @@ namespace Midifrier
             cmbDrumChannel.SelectedIndex = _drumChannel - 1;
 
             // Hook up some simple handlers.
-            btnRewind.Click += (_, __) => UpdateState(Event.Rewind);
+            btnRewind.Click += (_, __) => UpdateState(SmEvent.Rewind);
             btnKillMidi.Click += (_, __) => MM.KillAll();
             sldBPM.ValueChanged += (_, __) => SetTimer();
             btnAutoplay.Click += (_, __) => _settings.Autoplay = btnAutoplay.Checked;
@@ -156,12 +155,6 @@ namespace Midifrier
         /// <param name="e"></param>
         protected override void OnLoad(EventArgs e)
         {
-//            // Set up output device.
-//            if (MM.GetOutputDevice(_settings.OutputDevice) is null)
-//            {
-//                _logger.Error($"Invalid midi output device:{_settings.OutputDevice}");
-//            }
-
             // Initialize tree from user settings.
             InitNavigator();
 
@@ -174,7 +167,7 @@ namespace Midifrier
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             LogManager.Stop();
-            UpdateState(Event.Stop);
+            UpdateState(SmEvent.Stop);
             SaveSettings();
 
             base.OnFormClosing(e);
@@ -211,28 +204,28 @@ namespace Midifrier
         /// <summary>
         /// General state machine.
         /// </summary>
-        void UpdateState(Event @event)
+        void UpdateState(SmEvent @event)
         {
             // Unhook. TODO1 better??
             btnPlay.CheckedChanged -= Play_Click;
 
             switch (@event, _state)
             {
-                case (Event.Stop, _):
+                case (SmEvent.Stop, _):
                     btnPlay.Checked = false;
                     Stop();
                     break;
 
-                case (Event.Play, _):
+                case (SmEvent.Play, _):
                     btnPlay.Checked = true;
                     Play();
                     break;
 
-                case (Event.Rewind, _):
+                case (SmEvent.Rewind, _):
                     Rewind();
                     break;
 
-                case (Event.Complete, _):
+                case (SmEvent.Complete, _):
                     Rewind();
                     if (btnLoop.Checked)
                     {
@@ -247,7 +240,7 @@ namespace Midifrier
                     break;
 
                 case (_, _):
-                    _state = RunState.Error;
+                    _state = SmState.Error;
                     _logger.Error("Well, that shouldn't happen!");
                     break;
             }
@@ -263,7 +256,7 @@ namespace Midifrier
         /// <param name="e"></param>
         void Play_Click(object? sender, EventArgs e)
         {
-            UpdateState(btnPlay.Checked ? Event.Play : Event.Stop);
+            UpdateState(btnPlay.Checked ? SmEvent.Play : SmEvent.Stop);
         }
         #endregion
 
@@ -276,7 +269,7 @@ namespace Midifrier
         public bool OpenFile(string fn)
         {
             bool ok = true;
-            UpdateState(Event.Stop);
+            UpdateState(SmEvent.Stop);
 
             _logger.Info($"Opening file: {fn}");
 
@@ -329,8 +322,8 @@ namespace Midifrier
 
                     if (_settings.Autoplay)
                     {
-                        UpdateState(Event.Rewind);
-                        UpdateState(Event.Play);
+                        UpdateState(SmEvent.Rewind);
+                        UpdateState(SmEvent.Play);
                     }
                 }
             }
@@ -426,7 +419,7 @@ namespace Midifrier
         public void Play()
         {
             _mmTimer.Start();
-            _state = RunState.Playing;
+            _state = SmState.Playing;
         }
 
         /// <summary>
@@ -436,7 +429,7 @@ namespace Midifrier
         {
             _mmTimer.Stop();
             MM.KillAll();
-            _state = RunState.Stopped;
+            _state = SmState.Stopped;
         }
 
         /// <summary>
@@ -460,7 +453,7 @@ namespace Midifrier
                 // Bump time. Check for end of play.
                 if (DoNextStep())
                 {
-                    this.InvokeIfRequired(_ => { UpdateState(Event.Complete); });
+                    this.InvokeIfRequired(_ => { UpdateState(SmEvent.Complete); });
                 }
             }
             catch (Exception ex)
@@ -527,7 +520,7 @@ namespace Midifrier
             {
                 case Keys.Space:
                     // Toggle.
-                    UpdateState(btnPlay.Checked ? Event.Stop : Event.Play);
+                    UpdateState(btnPlay.Checked ? SmEvent.Stop : SmEvent.Play);
                     //UpdateState(btnPlay.Checked ? ExplorerState.Stop : ExplorerState.Play);
                     e.Handled = true;
                     break;

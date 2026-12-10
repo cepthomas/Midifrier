@@ -23,7 +23,11 @@ namespace Midifrier
     public partial class MainForm : Form
     {
         #region Types
-        public enum ExplorerState { Stop, Play, Rewind, Complete }
+        /// <summary>State machine state.</summary>
+        public enum RunState { Stopped, Playing, Paused, Complete, Error }
+
+        /// <summary>State machine input.</summary>
+        public enum Event { Stop, Play, Rewind, Complete }
         #endregion
 
         #region Fields
@@ -45,11 +49,14 @@ namespace Midifrier
         /// <summary>Midi events per output.</summary>
         readonly Dictionary<MidiOutput, List<BaseEvent>> _outputEvents = [];
 
-        /// <summary>Drums may be on unusual channel.</summary>
+        /// <summary>Drums may be on unusual channel. TODO1 works?</summary>
         int _drumChannel = MidiDefs.DEFAULT_DRUM_CHANNEL;
 
         /// <summary>Service.</summary>
         readonly MidiManager MM;
+
+        /// <summary>Current state.</summary>
+        RunState _state = RunState.Stopped;
         #endregion
 
         #region Lifecycle
@@ -131,7 +138,7 @@ namespace Midifrier
             cmbDrumChannel.SelectedIndex = _drumChannel - 1;
 
             // Hook up some simple handlers.
-            btnRewind.Click += (_, __) => UpdateState(ExplorerState.Rewind);
+            btnRewind.Click += (_, __) => UpdateState(Event.Rewind);
             btnKillMidi.Click += (_, __) => MM.KillAll();
             sldBPM.ValueChanged += (_, __) => SetTimer();
             btnAutoplay.Click += (_, __) => _settings.Autoplay = btnAutoplay.Checked;
@@ -167,7 +174,7 @@ namespace Midifrier
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             LogManager.Stop();
-            UpdateState(ExplorerState.Stop);
+            UpdateState(Event.Stop);
             SaveSettings();
 
             base.OnFormClosing(e);
@@ -200,18 +207,32 @@ namespace Midifrier
         }
         #endregion
 
-        #region State management
+        #region State
         /// <summary>
-        /// General state management.
+        /// General state machine.
         /// </summary>
-        void UpdateState(ExplorerState state)
+        void UpdateState(Event @event)
         {
-            // Unhook.
+            // Unhook. TODO1 better??
             btnPlay.CheckedChanged -= Play_Click;
 
-            switch (state)
+            switch (@event, _state)
             {
-                case ExplorerState.Complete:
+                case (Event.Stop, _):
+                    btnPlay.Checked = false;
+                    Stop();
+                    break;
+
+                case (Event.Play, _):
+                    btnPlay.Checked = true;
+                    Play();
+                    break;
+
+                case (Event.Rewind, _):
+                    Rewind();
+                    break;
+
+                case (Event.Complete, _):
                     Rewind();
                     if (btnLoop.Checked)
                     {
@@ -225,18 +246,9 @@ namespace Midifrier
                     }
                     break;
 
-                case ExplorerState.Play:
-                    btnPlay.Checked = true;
-                    Play();
-                    break;
-
-                case ExplorerState.Stop:
-                    btnPlay.Checked = false;
-                    Stop();
-                    break;
-
-                case ExplorerState.Rewind:
-                    Rewind();
+                case (_, _):
+                    _state = RunState.Error;
+                    _logger.Error("Well, that shouldn't happen!");
                     break;
             }
 
@@ -249,9 +261,9 @@ namespace Midifrier
         /// </summary>
         /// <param name="sender"></param>
         /// <param name="e"></param>
-        private void Play_Click(object? sender, EventArgs e)
+        void Play_Click(object? sender, EventArgs e)
         {
-            UpdateState(btnPlay.Checked ? ExplorerState.Play : ExplorerState.Stop);
+            UpdateState(btnPlay.Checked ? Event.Play : Event.Stop);
         }
         #endregion
 
@@ -264,7 +276,7 @@ namespace Midifrier
         public bool OpenFile(string fn)
         {
             bool ok = true;
-            UpdateState(ExplorerState.Stop);
+            UpdateState(Event.Stop);
 
             _logger.Info($"Opening file: {fn}");
 
@@ -317,8 +329,8 @@ namespace Midifrier
 
                     if (_settings.Autoplay)
                     {
-                        UpdateState(ExplorerState.Rewind);
-                        UpdateState(ExplorerState.Play);
+                        UpdateState(Event.Rewind);
+                        UpdateState(Event.Play);
                     }
                 }
             }
@@ -414,6 +426,7 @@ namespace Midifrier
         public void Play()
         {
             _mmTimer.Start();
+            _state = RunState.Playing;
         }
 
         /// <summary>
@@ -423,6 +436,7 @@ namespace Midifrier
         {
             _mmTimer.Stop();
             MM.KillAll();
+            _state = RunState.Stopped;
         }
 
         /// <summary>
@@ -431,6 +445,7 @@ namespace Midifrier
         public void Rewind()
         {
             timeBar.Rewind();
+            // no change to _state
         }
         #endregion
 
@@ -445,7 +460,7 @@ namespace Midifrier
                 // Bump time. Check for end of play.
                 if (DoNextStep())
                 {
-                    this.InvokeIfRequired(_ => { UpdateState(ExplorerState.Complete); });
+                    this.InvokeIfRequired(_ => { UpdateState(Event.Complete); });
                 }
             }
             catch (Exception ex)
@@ -512,7 +527,8 @@ namespace Midifrier
             {
                 case Keys.Space:
                     // Toggle.
-                    UpdateState(btnPlay.Checked ? ExplorerState.Stop : ExplorerState.Play);
+                    UpdateState(btnPlay.Checked ? Event.Stop : Event.Play);
+                    //UpdateState(btnPlay.Checked ? ExplorerState.Stop : ExplorerState.Play);
                     e.Handled = true;
                     break;
             }

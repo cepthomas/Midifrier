@@ -8,23 +8,21 @@ using System.Reflection;
 using Ephemera.NBagOfTricks;
 using System.Diagnostics;
 
+namespace Midifrier;
 
-namespace Midifrier
+static class Program
 {
-    static class Program
+    /// <summary>
+    /// The main entry point for the application.
+    /// </summary>
+    [STAThread]
+    static void Main()
     {
-        /// <summary>
-        /// The main entry point for the application.
-        /// </summary>
-        [STAThread]
-        static void Main()
-        {
-            Application.SetHighDpiMode(HighDpiMode.SystemAware);
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
+        Application.SetHighDpiMode(HighDpiMode.SystemAware);
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
 
-            // Pick one. Also set OutputType -> WinExe or Exe.
-            Application.Run(new MainForm());
-        }
+        // Pick one. Also set OutputType -> WinExe or Exe.
+        Application.Run(new MainForm());
     }
 }

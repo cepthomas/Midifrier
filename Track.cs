@@ -9,88 +9,86 @@ using NAudio.Midi;
 using Ephemera.NBagOfTricks;
 using Ephemera.MidiLib;
 
+namespace Midifrier;
 
-namespace Midifrier
+/// <summary>The contents of a midi track.</summary>
+public class Track
 {
-    /// <summary>The contents of a midi track.</summary>
-    public class Track
+    #region Fields
+    /// <summary>All the original track midi events.</summary>
+    readonly List<MidiEvent> _events = [];
+
+    /// <summary>Max length of all sequences in midi ticks.</summary>
+    long _maxTick = 0;
+    #endregion
+
+    #region Properties
+    /// <summary>Track name.</summary>
+    public string Name { get; set; } = MidiDataFile.UNNAMED;
+
+    /// <summary>Standard events - not meta.</summary>
+    public int NumStandard { get; private set; } = 0;
+
+    /// <summary>Channels and patches in this track. Index is channel number-1.</summary>
+    public ChannelState[] ChannelStates { get; set; } = new ChannelState[MidiDefs.MAX_CHANNEL];
+    public record struct ChannelState(bool HasNotes); //, ?? other stuff);
+    #endregion
+
+    #region Functions
+    /// <summary>
+    /// Standard constructor.
+    /// </summary>
+    public Track()
     {
-        #region Fields
-        /// <summary>All the original track midi events.</summary>
-        readonly List<MidiEvent> _events = [];
-
-        /// <summary>Max length of all sequences in midi ticks.</summary>
-        long _maxTick = 0;
-        #endregion
-
-        #region Properties
-        /// <summary>Track name.</summary>
-        public string Name { get; set; } = MidiDataFile.UNNAMED;
-
-        /// <summary>Standard events - not meta.</summary>
-        public int NumStandard { get; private set; } = 0;
-
-        /// <summary>Channels and patches in this track. Index is channel number-1.</summary>
-        public ChannelState[] ChannelStates { get; set; } = new ChannelState[MidiDefs.MAX_CHANNEL];
-        public record struct ChannelState(bool HasNotes); //, ?? other stuff);
-        #endregion
-
-        #region Functions
-        /// <summary>
-        /// Standard constructor.
-        /// </summary>
-        public Track()
+        ChannelStates.ForEach(state =>
         {
-            ChannelStates.ForEach(state =>
-            {
-                state.HasNotes = false;
-            });
-        }
-
-        /// <summary>
-        /// Add an event to the collection.
-        /// </summary>
-        /// <param name="evt">The event to add.</param>
-        public void AddEvent(MidiEvent evt)
-        {
-            if (evt is not MetaEvent)
-            {
-                NumStandard++;
-            }
-
-            // Cache channel note info.
-            if (evt is NoteOnEvent)
-            {
-                ChannelStates[evt.Channel - 1].HasNotes = true;
-            }
-
-            // All events -  absolute time.
-            _events.Add(evt);
-            _maxTick = Math.Max(_maxTick, evt.AbsoluteTime);
-        }
-
-        /// <summary>
-        /// Get events using supplied filters.
-        /// </summary>
-        /// <param name="channelNumbers">Specific channnels.</param>
-        /// <returns>Enumerator sorted by absolute time.</returns>
-        public IEnumerable<MidiEvent> GetFilteredEvents(IEnumerable<int> channelNumbers)
-        {
-            IEnumerable<MidiEvent> descs = channelNumbers.Any() ?
-                _events.Where(e => channelNumbers.Contains(e.Channel)) ?? [] :
-                _events.AsEnumerable();
-            return descs.OrderBy(e => e.AbsoluteTime);
-        }
-
-        /// <summary>
-        /// Readable version.
-        /// </summary>
-        /// <returns></returns>
-        public override string ToString()
-        {
-            var s = $"{Name} Events:{_events.Count}";
-            return s;
-        }
-        #endregion
+            state.HasNotes = false;
+        });
     }
+
+    /// <summary>
+    /// Add an event to the collection.
+    /// </summary>
+    /// <param name="evt">The event to add.</param>
+    public void AddEvent(MidiEvent evt)
+    {
+        if (evt is not MetaEvent)
+        {
+            NumStandard++;
+        }
+
+        // Cache channel note info.
+        if (evt is NoteOnEvent)
+        {
+            ChannelStates[evt.Channel - 1].HasNotes = true;
+        }
+
+        // All events -  absolute time.
+        _events.Add(evt);
+        _maxTick = Math.Max(_maxTick, evt.AbsoluteTime);
+    }
+
+    /// <summary>
+    /// Get events using supplied filters.
+    /// </summary>
+    /// <param name="channelNumbers">Specific channnels.</param>
+    /// <returns>Enumerator sorted by absolute time.</returns>
+    public IEnumerable<MidiEvent> GetFilteredEvents(IEnumerable<int> channelNumbers)
+    {
+        IEnumerable<MidiEvent> descs = channelNumbers.Any() ?
+            _events.Where(e => channelNumbers.Contains(e.Channel)) ?? [] :
+            _events.AsEnumerable();
+        return descs.OrderBy(e => e.AbsoluteTime);
+    }
+
+    /// <summary>
+    /// Readable version.
+    /// </summary>
+    /// <returns></returns>
+    public override string ToString()
+    {
+        var s = $"{Name} Events:{_events.Count}";
+        return s;
+    }
+    #endregion
 }

@@ -21,9 +21,6 @@ namespace Midifrier;
 public partial class MainForm : Form
 {
     #region Types
-    /// <summary>State machine state.</summary>
-    public enum SmState { Stopped, Playing, Complete, Error } //, Paused
-
     /// <summary>State machine input.</summary>
     public enum SmEvent { Stop, Play, Rewind, Complete, Error }
     #endregion
@@ -47,14 +44,11 @@ public partial class MainForm : Form
     /// <summary>Midi events per output.</summary>
     readonly Dictionary<MidiOutput, List<BaseEvent>> _outputEvents = [];
 
-    /// <summary>Drums may be on unusual channel. TODO1 works?</summary>
+    /// <summary>Drums may be on unusual channel.</summary>
     int _drumChannel = MidiDefs.DEFAULT_DRUM_CHANNEL;
 
     /// <summary>Service.</summary>
     readonly MidiManager MM;
-
-    /// <summary>Current state.</summary>
-    SmState _state = SmState.Stopped;
     #endregion
 
     #region Lifecycle
@@ -135,12 +129,12 @@ public partial class MainForm : Form
         cmbDrumChannel.SelectedIndex = _drumChannel - 1;
 
         // Hook up some simple handlers.
+        btnPlay.Click += (_, __) => UpdateState(btnPlay.Checked ? SmEvent.Play : SmEvent.Stop);
         btnRewind.Click += (_, __) => UpdateState(SmEvent.Rewind);
         btnKillMidi.Click += (_, __) => MM.KillAll();
         sldBPM.ValueChanged += (_, __) => SetTimer();
         btnAutoplay.Click += (_, __) => _settings.Autoplay = btnAutoplay.Checked;
         btnLoop.Click += (_, __) => _settings.Loop = btnLoop.Checked;
-        btnPlay.Click += Play_Click;
         MenuStrip.MenuActivate += (_, __) => UpdateUi();
 
         // Run timer.
@@ -164,8 +158,8 @@ public partial class MainForm : Form
     /// </summary>
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        LogManager.Stop();
         UpdateState(SmEvent.Stop);
+        LogManager.Stop();
         SaveSettings();
 
         base.OnFormClosing(e);
@@ -178,8 +172,7 @@ public partial class MainForm : Form
     protected override void Dispose(bool disposing)
     {
         // Stop and destroy mmtimer.
-        Stop();
-        MM.KillAll();
+        UpdateState(SmEvent.Stop);
 
         // Resources.
         _mmTimer.Stop();
@@ -202,58 +195,47 @@ public partial class MainForm : Form
     /// <summary>
     /// General state machine.
     /// </summary>
-    void UpdateState(SmEvent @event) ---> like ClipPlayer
+    /// <param name="event"></param>
+    /// <param name="text"></param>
+    void UpdateState(SmEvent @event, string? text = null)
     {
-        // Prevent reentrance.
-        btnPlay.Enabled = false;
+        // Note that btnPlay.Checked tracks whether this is running or not.
+        btnPlay.Enabled = false; // prevent reentrance
 
-        switch (@event, _state)
+        switch (@event)
         {
-            case (SmEvent.Stop, _):
+            case SmEvent.Stop:
+                _mmTimer.Stop();
+                MM.KillAll();
                 btnPlay.Checked = false;
-                Stop();
                 break;
 
-            case (SmEvent.Play, _):
+            case SmEvent.Play:
+                _mmTimer.Start();
                 btnPlay.Checked = true;
-                Play();
                 break;
 
-            case (SmEvent.Rewind, _):
-                Rewind();
+            case SmEvent.Rewind:
+                timeBar.Rewind();
                 break;
 
-            case (SmEvent.Complete, _):
-                Rewind();
+            case SmEvent.Complete:
+                timeBar.Rewind();
                 if (btnLoop.Checked)
                 {
+                    _mmTimer.Start();
                     btnPlay.Checked = true;
-                    Play();
                 }
                 else
                 {
+                    _mmTimer.Stop();
+                    MM.KillAll();
                     btnPlay.Checked = false;
-                    Stop();
                 }
-                break;
-
-            case (_, _):
-                _state = SmState.Error;
-                _logger.Error("Well, that shouldn't happen!");
                 break;
         }
 
         btnPlay.Enabled = true;
-    }
-
-    /// <summary>
-    /// Play button handler.
-    /// </summary>
-    /// <param name="sender"></param>
-    /// <param name="e"></param>
-    void Play_Click(object? sender, EventArgs e)
-    {
-        UpdateState(btnPlay.Checked ? SmEvent.Play : SmEvent.Stop);
     }
     #endregion
 
@@ -305,7 +287,7 @@ public partial class MainForm : Form
                     throw new InvalidOperationException($"Invalid file: {fn}");
                 }
 
-                Rewind();
+                UpdateState(SmEvent.Rewind);
 
                 // Default to first.
                 lbPatterns.SelectedIndex = 0;
@@ -409,36 +391,6 @@ public partial class MainForm : Form
     }
     #endregion
 
-    #region Play functions
-    /// <summary>
-    /// 
-    /// </summary>
-    public void Play()
-    {
-        _mmTimer.Start();
-        _state = SmState.Playing;
-    }
-
-    /// <summary>
-    /// 
-    /// </summary>
-    public void Stop()
-    {
-        _mmTimer.Stop();
-        MM.KillAll();
-        _state = SmState.Stopped;
-    }
-
-    /// <summary>
-    /// 
-    /// </summary>
-    public void Rewind()
-    {
-        timeBar.Rewind();
-        // no change to _state
-    }
-    #endregion
-
     #region Midi send
     /// <summary>
     /// Multimedia timer callback. Synchronously outputs the next midi events.
@@ -479,15 +431,18 @@ public partial class MainForm : Form
                     case NoteOn evt:
                         // Adjust volume.
                         evt.Velocity = MathUtils.Constrain((int)(evt.Velocity * mout.VolumeDelta * sldVolume.Value), 0, MidiDefs.MAX_MIDI);
-                        // Adjust output.
+                        // Adjust channel.
                         evt.MidiChannel = evt.MidiChannel == _drumChannel ? MidiDefs.DEFAULT_DRUM_CHANNEL : evt.MidiChannel;
                         mout.Send(evt);
                         break;
 
                     case NoteOff evt:
-                        // Adjust output.
+                        // Adjust channel.
                         evt.MidiChannel = evt.MidiChannel == _drumChannel ? MidiDefs.DEFAULT_DRUM_CHANNEL : evt.MidiChannel;
                         mout.Send(evt);
+                        break;
+
+                    case Other evt:
                         break;
 
                     default:
@@ -518,7 +473,6 @@ public partial class MainForm : Form
             case Keys.Space:
                 // Toggle.
                 UpdateState(btnPlay.Checked ? SmEvent.Stop : SmEvent.Play);
-                //UpdateState(btnPlay.Checked ? ExplorerState.Stop : ExplorerState.Play);
                 e.Handled = true;
                 break;
         }
@@ -560,7 +514,7 @@ public partial class MainForm : Form
     /// <param name="pattern"></param>
     void LoadPattern(Pattern pattern)
     {
-        Stop();
+        UpdateState(SmEvent.Stop);
         MM.Reset();
         _outputEvents.Clear();
 
@@ -666,6 +620,7 @@ public partial class MainForm : Form
 
         // Set timer.
         sldBPM.Value = pattern.Tempo;
+        SetTimer();
 
         // Update bar.
         // Sections. 256 ticks = 32 beats = 8 bars
@@ -691,11 +646,11 @@ public partial class MainForm : Form
 
             LoadPattern(pattern!);
 
-            Rewind();
+            UpdateState(SmEvent.Rewind);
 
             if (_settings.Autoplay)
             {
-                Play();
+                UpdateState(SmEvent.Play);
             }
         }
     }

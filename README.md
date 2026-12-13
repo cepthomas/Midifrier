@@ -5,7 +5,7 @@
 - Remap channel patches.
 - Export subsets of input files.
 
-- VS2022 and .NET10.
+- VS2026 and .NET10.
 
 
 ## Usage

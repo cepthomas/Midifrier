@@ -159,6 +159,7 @@ public partial class MainForm : Form
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         UpdateState(SmEvent.Stop);
+        _mmTimer.Stop();
         LogManager.Stop();
         SaveSettings();
 
@@ -171,20 +172,15 @@ public partial class MainForm : Form
     /// <param name="disposing">true if managed resources should be disposed; otherwise, false.</param>
     protected override void Dispose(bool disposing)
     {
-        // Stop and destroy mmtimer.
-        UpdateState(SmEvent.Stop);
-
-        // Resources.
-        _mmTimer.Stop();
-        _mmTimer.Dispose();
-        MM.Dispose();
-
         // Wait a bit in case there are some lingering events.
         System.Threading.Thread.Sleep(100);
 
         if (disposing)
         {
+            _mmTimer.Dispose();
+            MM.Dispose();
             components?.Dispose();
+            components = null;
         }
 
         base.Dispose(disposing);

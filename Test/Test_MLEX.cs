@@ -1,4 +1,5 @@
 using System;
+using System.Windows.Forms;
 using System.Text;
 using System.Collections.Generic;
 using System.IO;
@@ -6,7 +7,6 @@ using System.Linq;
 using Ephemera.NBagOfTricks;
 using Ephemera.NBagOfTricks.PNUT;
 using Midifrier;
-using System.Windows.Forms;
 
 // Some test code, you can ignore.
 // It uses files from https://github.com/cepthomas/TestAudioFiles:

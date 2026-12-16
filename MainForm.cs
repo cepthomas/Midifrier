@@ -104,7 +104,7 @@ public partial class MainForm : Form
         var s = MIDI_FILE_TYPES + STYLE_FILE_TYPES;
         ftree.FilterExts = s.SplitByTokens("|;*");
         ftree.SplitterPosition = _settings.SplitterPosition;
-        //ftree.SingleClickSelect = _settings.SingleClickSelect;
+        ftree.SingleClickSelect = _settings.SingleClickSelect;
         ftree.RecentFiles = _settings.RecentFiles;
         ftree.InitTree();
 

@@ -48,6 +48,11 @@ public sealed class UserSettings : SettingsCore
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public LogLevel NotifLogLevel { get; set; } = LogLevel.Debug;
 
+    [DisplayName("Single Click Select")]
+    [Description("Open file with single or double click.")]
+    [Browsable(true)]
+    public bool SingleClickSelect { get; set; } = false;
+
     [DisplayName("Root Paths")]
     [Description("Your favorite places.")]
     [Browsable(true)]
